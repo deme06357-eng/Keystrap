@@ -45,6 +45,7 @@ namespace Keystrap
         public static readonly string Data = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Keystrap");
         public static readonly string Logs = Path.Combine(Data, "Logs");
         public static readonly string Versions = Path.Combine(Data, "Versions");
+        public static readonly string StudioVersions = Path.Combine(Data, "StudioVersions");
         public static readonly string Downloads = Path.Combine(Data, "Downloads");
         public static readonly string State = Path.Combine(Data, "settings.json");
     }
@@ -141,7 +142,7 @@ namespace Keystrap
             int feedArg = Array.FindIndex(args, a => string.Equals(a, "--update-feed", StringComparison.OrdinalIgnoreCase));
             if (feedArg >= 0 && feedArg + 1 < args.Length) UpdateFeed = args[feedArg + 1];
             // A Play button on roblox.com starts Keystrap.exe "roblox-player:1+launchmode:play+..." (see Protocol).
-            string link = args.FirstOrDefault(RobloxLink.IsLink);
+            string link = args.FirstOrDefault(a => RobloxLink.IsLink(a) || RobloxLink.IsStudioLink(a));
 
             // One Keystrap per user: a second start hands its link (or just "show yourself") to the running window.
             bool first;
@@ -1711,6 +1712,11 @@ namespace Keystrap
             return arg != null && (arg.StartsWith("roblox-player:", StringComparison.OrdinalIgnoreCase) || arg.StartsWith("roblox:", StringComparison.OrdinalIgnoreCase));
         }
 
+        public static bool IsStudioLink(string arg)
+        {
+            return arg != null && (arg.StartsWith("roblox-studio:", StringComparison.OrdinalIgnoreCase) || arg.StartsWith("roblox-studio-auth:", StringComparison.OrdinalIgnoreCase));
+        }
+
         // roblox-player links are "+"-separated "key:value" pairs after the "roblox-player:1" header.
         public static Dictionary<string, string> Parse(string link)
         {
@@ -1745,7 +1751,7 @@ namespace Keystrap
     // Whatever handled them before (normally Roblox's own RobloxPlayerBeta.exe) is backed up and put back by Unregister.
     static class Protocol
     {
-        static readonly string[] Schemes = { "roblox-player", "roblox" };
+        static readonly string[] Schemes = { "roblox-player", "roblox", "roblox-studio", "roblox-studio-auth" };
         const string BackupKey = @"Software\Keystrap\ProtocolBackup";
 
         static string OurCommand() { return "\"" + Application.ExecutablePath + "\" \"%1\""; }
@@ -1915,6 +1921,7 @@ namespace Keystrap
     static class Bootstrapper
     {
         public const string PlayerExe = "RobloxPlayerBeta.exe";
+        public const string StudioExe = "RobloxStudioBeta.exe";
         const string Cdn = "https://setup.rbxcdn.com/";
         const string Marker = "keystrap.installed";
         const string AppSettingsXml =
@@ -1924,8 +1931,16 @@ namespace Keystrap
         static readonly Dictionary<string, string> PackageDirs = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
             { "RobloxApp.zip", "" },
+            { "RobloxStudio.zip", "" },
             { "redist.zip", "" },
             { "WebView2.zip", "" },
+            { "Libraries.zip", "" },
+            { "LibrariesQt5.zip", "" },
+            { "ApplicationConfig.zip", @"ApplicationConfig\" },
+            { "BuiltInPlugins.zip", @"BuiltInPlugins\" },
+            { "BuiltInStandalonePlugins.zip", @"BuiltInStandalonePlugins\" },
+            { "Plugins.zip", @"Plugins\" },
+            { "StudioFonts.zip", @"StudioFonts\" },
             { "shaders.zip", @"shaders\" },
             { "ssl.zip", @"ssl\" },
             { "WebView2RuntimeInstaller.zip", @"WebView2RuntimeInstaller\" },
@@ -1936,15 +1951,21 @@ namespace Keystrap
             { "content-sounds.zip", @"content\sounds\" },
             { "content-textures2.zip", @"content\textures\" },
             { "content-models.zip", @"content\models\" },
+            { "content-qt_translations.zip", @"content\qt_translations\" },
+            { "content-studio_svg_textures.zip", @"content\studio_svg_textures\" },
             { "content-platform-fonts.zip", @"PlatformContent\pc\fonts\" },
             { "content-platform-dictionaries.zip", @"PlatformContent\pc\shared_compression_dictionaries\" },
             { "content-terrain.zip", @"PlatformContent\pc\terrain\" },
             { "content-textures3.zip", @"PlatformContent\pc\textures\" },
+            { "content-api-docs.zip", @"content\api_docs\" },
+            { "extracontent-scripts.zip", @"ExtraContent\scripts\" },
             { "extracontent-luapackages.zip", @"ExtraContent\LuaPackages\" },
             { "extracontent-translations.zip", @"ExtraContent\translations\" },
             { "extracontent-models.zip", @"ExtraContent\models\" },
             { "extracontent-textures.zip", @"ExtraContent\textures\" },
             { "extracontent-places.zip", @"ExtraContent\places\" },
+            { "studiocontent-models.zip", @"StudioContent\models\" },
+            { "studiocontent-textures.zip", @"StudioContent\textures\" },
         };
 
         class Package
@@ -2008,16 +2029,61 @@ namespace Keystrap
             return best;
         }
 
+        public static async Task<RobloxVersion> GetLatestStudioAsync()
+        {
+            try
+            {
+                string json = await RobloxApi.GetStringAsync(http, "https://clientsettings.roblox.com/v2/client-version/WindowsStudio64");
+                var d = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(json);
+                var v = new RobloxVersion();
+                v.Version = (string)d["version"];
+                v.Guid = (string)d["clientVersionUpload"];
+                return v;
+            }
+            catch (Exception ex)
+            {
+                Log.Write("Studio clientsettings lookup failed (" + ex.Message + "), trying setup.rbxcdn.com/versionQTStudio");
+            }
+            string guid = (await RobloxApi.GetStringAsync(http, Cdn + "versionQTStudio")).Trim();
+            if (!guid.StartsWith("version-")) throw new InvalidDataException("Roblox Studio returned an unexpected version: " + guid);
+            var fallback = new RobloxVersion();
+            fallback.Guid = guid;
+            return fallback;
+        }
+
+        public static RobloxVersion GetInstalledStudio()
+        {
+            if (!Directory.Exists(Paths.StudioVersions)) return null;
+            RobloxVersion best = null;
+            DateTime bestTime = DateTime.MinValue;
+            foreach (string dir in Directory.GetDirectories(Paths.StudioVersions))
+            {
+                string marker = Path.Combine(dir, Marker);
+                if (!File.Exists(marker) || !File.Exists(Path.Combine(dir, StudioExe))) continue;
+                DateTime t = File.GetLastWriteTimeUtc(marker);
+                if (t <= bestTime) continue;
+                bestTime = t;
+                best = new RobloxVersion();
+                best.Guid = Path.GetFileName(dir);
+                string version = File.ReadAllText(marker).Split('|')[0];
+                best.Version = version.Length > 0 ? version : null;
+            }
+            return best;
+        }
+
         public static long VersionsSize()
         {
             long total = 0;
-            if (!Directory.Exists(Paths.Versions)) return 0;
-            try
+            foreach (string path in new[] { Paths.Versions, Paths.StudioVersions })
             {
-                foreach (string f in Directory.EnumerateFiles(Paths.Versions, "*", SearchOption.AllDirectories))
-                    total += new FileInfo(f).Length;
+                if (!Directory.Exists(path)) continue;
+                try
+                {
+                    foreach (string f in Directory.EnumerateFiles(path, "*", SearchOption.AllDirectories))
+                        total += new FileInfo(f).Length;
+                }
+                catch (Exception ex) { Log.Write("Size scan failed: " + ex.Message); }
             }
-            catch (Exception ex) { Log.Write("Size scan failed: " + ex.Message); }
             return total;
         }
 
@@ -2243,6 +2309,77 @@ namespace Keystrap
             psi.WorkingDirectory = dir;
             psi.UseShellExecute = false;
             Log.Write("Starting " + psi.FileName + (link != null ? " with a Roblox link (" + RobloxLink.Describe(link) + ")" : " --app"));
+            return Process.Start(psi);
+        }
+
+        public static async Task<string> InstallStudioAsync(RobloxVersion v, Action<string, double> progress)
+        {
+            string dir = Path.Combine(Paths.StudioVersions, v.Guid);
+            if (File.Exists(Path.Combine(dir, Marker)) && File.Exists(Path.Combine(dir, StudioExe)))
+            {
+                Log.Write("Roblox Studio " + v.Guid + " is already installed");
+                return dir;
+            }
+
+            Log.Write("Installing Roblox Studio " + (v.Version ?? "") + " " + v.Guid);
+            if (Directory.Exists(dir)) Directory.Delete(dir, true);
+            Directory.CreateDirectory(dir);
+            Directory.CreateDirectory(Paths.Downloads);
+
+            progress("Reading Roblox Studio package list…", 0.03);
+            List<Package> packages = ParseManifest(await http.GetStringAsync(Cdn + v.Guid + "-rbxPkgManifest.txt"));
+            long total = Math.Max(1, packages.Sum(p => p.PackedSize));
+            long done = 0;
+
+            foreach (Package pkg in packages)
+            {
+                string target;
+                if (!PackageDirs.TryGetValue(pkg.Name, out target))
+                {
+                    if (pkg.Name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)) Log.Write("Skipping unknown package " + pkg.Name);
+                    done += pkg.PackedSize;
+                    continue;
+                }
+
+                string file = Path.Combine(Paths.Downloads, v.Guid + "-" + pkg.Name);
+                long start = done;
+                string label = "Downloading Roblox Studio (" + pkg.Name + ")…";
+                await DownloadVerifiedAsync(Cdn + v.Guid + "-" + pkg.Name, file, pkg,
+                    bytes => progress(label, 0.05 + 0.85 * (start + bytes) / total));
+
+                progress("Extracting " + pkg.Name + "…", 0.05 + 0.85 * (start + pkg.PackedSize) / total);
+                Extract(file, Path.Combine(dir, target));
+                File.Delete(file);
+                done += pkg.PackedSize;
+            }
+
+            File.WriteAllText(Path.Combine(dir, "AppSettings.xml"), AppSettingsXml);
+            if (!File.Exists(Path.Combine(dir, StudioExe)))
+                throw new InvalidDataException("The download finished, but " + StudioExe + " is missing from it.");
+
+            File.WriteAllText(Path.Combine(dir, Marker), (v.Version ?? "") + "|" + DateTime.UtcNow.ToString("o"));
+            Log.Write("Installed Roblox Studio to " + dir);
+            RemoveOldStudioVersions(v.Guid);
+            return dir;
+        }
+
+        static void RemoveOldStudioVersions(string keepGuid)
+        {
+            if (!Directory.Exists(Paths.StudioVersions)) return;
+            foreach (string dir in Directory.GetDirectories(Paths.StudioVersions))
+            {
+                if (string.Equals(Path.GetFileName(dir), keepGuid, StringComparison.OrdinalIgnoreCase)) continue;
+                try { Directory.Delete(dir, true); Log.Write("Removed old studio version " + dir); }
+                catch (Exception ex) { Log.Write("Couldn't remove old studio version " + dir + ": " + ex.Message); }
+            }
+        }
+
+        public static Process StartStudio(string dir, string link)
+        {
+            var psi = new ProcessStartInfo(Path.Combine(dir, StudioExe), link != null ? "\"" + link.Replace("\"", "") + "\"" : "-ide");
+            psi.WorkingDirectory = dir;
+            psi.UseShellExecute = false;
+            Log.Write("Starting Roblox Studio " + psi.FileName + (link != null ? " with a Studio link" : " -ide"));
             return Process.Start(psi);
         }
     }
@@ -3414,6 +3551,9 @@ namespace Keystrap
                 case "launch":
                     LaunchAsync(msg);
                     break;
+                case "launch-studio":
+                    LaunchStudioAsync(msg);
+                    break;
                 case "launch-official":
                     try { Process.Start(new ProcessStartInfo("roblox-player://") { UseShellExecute = true }); }
                     catch (Exception ex)
@@ -3801,8 +3941,9 @@ namespace Keystrap
         {
             if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
             Activate();
-            if (message == LinkPipe.Activate || !RobloxLink.IsLink(message)) return;
-            Log.Write("Received a Roblox link from the website (" + RobloxLink.Describe(message) + ")");
+            if (message == LinkPipe.Activate) return;
+            if (!RobloxLink.IsLink(message) && !RobloxLink.IsStudioLink(message)) return;
+            Log.Write("Received a Roblox link from the website (" + (RobloxLink.IsStudioLink(message) ? "roblox-studio link" : RobloxLink.Describe(message)) + ")");
             if (pageReady) Post(new Dictionary<string, object> { { "type", "launch-link" }, { "link", message } });
             else pendingLink = message;
         }
@@ -4063,6 +4204,7 @@ namespace Keystrap
             try
             {
                 if (Directory.Exists(Paths.Versions)) Directory.Delete(Paths.Versions, true);
+                if (Directory.Exists(Paths.StudioVersions)) Directory.Delete(Paths.StudioVersions, true);
                 if (Directory.Exists(Paths.Downloads)) Directory.Delete(Paths.Downloads, true);
                 Log.Write("Cleared downloaded versions");
                 Toast("Downloaded Roblox versions cleared");
@@ -4188,6 +4330,64 @@ namespace Keystrap
             if (limited != null)
                 Toast("Roblox is limiting update checks right now, so Keystrap started the Roblox you already have.");
             return version;
+        }
+
+        async Task<RobloxVersion> PickStudioVersionAsync()
+        {
+            ReportProgress("Checking for Roblox Studio updates…", 0.02);
+            RobloxVersion latest = null;
+            RateLimitedException limited = null;
+            try { latest = await Bootstrapper.GetLatestStudioAsync(); }
+            catch (Exception ex)
+            {
+                Log.Write("Studio version check failed, using the installed copy: " + ex.Message);
+                limited = ex as RateLimitedException;
+            }
+            RobloxVersion version = latest ?? Bootstrapper.GetInstalledStudio();
+            if (version == null)
+            {
+                if (limited != null) throw limited;
+                throw new InvalidOperationException("Couldn't reach Roblox to download Studio. Check your internet connection and try again.");
+            }
+            if (limited != null)
+                Toast("Roblox is limiting update checks right now, so Keystrap started the Studio you already have.");
+            return version;
+        }
+
+        async void LaunchStudioAsync(Dictionary<string, object> msg)
+        {
+            if (launching) return;
+            launching = true;
+            try
+            {
+                string link = msg != null && msg.ContainsKey("link") ? msg["link"] as string : null;
+                RobloxVersion version = await PickStudioVersionAsync();
+                string dir = await Task.Run(() => Bootstrapper.InstallStudioAsync(version, ReportProgress));
+                Bootstrapper.RemoveOldClientSettings(dir);
+
+                ReportProgress("Starting Roblox Studio…", 0.99);
+                using (Bootstrapper.StartStudio(dir, link)) { }
+
+                Post(new Dictionary<string, object> { { "type", "launch-done" } });
+                Post(new Dictionary<string, object>
+                {
+                    { "type", "versions-size" },
+                    { "bytes", Bootstrapper.VersionsSize() },
+                    { "installed", VersionInfo(Bootstrapper.GetInstalled()) },
+                });
+            }
+            catch (Exception ex)
+            {
+                Log.Write("Studio launch failed: " + ex);
+                var error = new Dictionary<string, object> { { "type", "launch-error" }, { "message", LaunchErrorText(ex) } };
+                var limited = ex as RateLimitedException;
+                if (limited != null) error["retryAfter"] = (int)Math.Ceiling(limited.Wait.TotalSeconds);
+                Post(error);
+            }
+            finally
+            {
+                launching = false;
+            }
         }
 
         // The saved sky, crosshair and mods, re-applied every launch so a freshly installed version gets them too.

@@ -707,6 +707,7 @@ html.native.shown .window { opacity: 1; }
     <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
     <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
     <symbol id="i-sparkle" viewBox="0 0 24 24"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M18 6l-2.5 2.5M8.5 15.5 6 18"/></symbol>
+    <symbol id="i-hammer" viewBox="0 0 24 24"><path d="m15 5 4 4-2 2-4-4 2-2Z"/><path d="m13 7-8.5 8.5a2.12 2.12 0 1 0 3 3L16 10"/></symbol>
   </defs>
 </svg>
 
@@ -768,6 +769,7 @@ html.native.shown .window { opacity: 1; }
           </div>
           <div class="hero-actions">
             <button class="btn primary big" id="launchBtn"><svg class="ico"><use href="#i-play"/></svg><span id="launchLabel">Launch Roblox</span></button>
+            <button class="btn big" id="launchStudioBtn"><svg class="ico"><use href="#i-hammer"/></svg><span id="launchStudioLabel">Launch Studio</span></button>
             <button class="btn ghost" id="rejoinBtn" hidden><svg class="ico"><use href="#i-refresh"/></svg>Rejoin last server</button>
             <button class="btn ghost" id="officialBtn" hidden>Open with the Roblox app instead</button>
           </div>
@@ -1238,6 +1240,8 @@ const I18N_ES = {
     'A ring in your accent color that follows the mouse around the Keystrap window. This is in Keystrap itself, not in Roblox.':
       'Un anillo de tu color de acento que sigue el ratón por la ventana de Keystrap. Esto es en Keystrap, no en Roblox.',
     // What's new version notes
+    'Added Roblox Studio bootstrapper and launcher.': 'Se añadió el instalador y ejecutor de Roblox Studio.',
+    'Launch Studio': 'Iniciar Studio', 'Starting Roblox Studio…': 'Iniciando Roblox Studio…', 'Opening in Roblox Studio…': 'Abriendo en Roblox Studio…',
     'Removed the Compare tab.': 'Se eliminó la pestaña Comparar.',
     'Added a Compare tab.': 'Se añadió una pestaña Comparar.',
     'Fixed Roblox menu and icon glitches from experiment channels.': 'Se arreglaron fallos del menú y los iconos de Roblox por canales experimentales.',
@@ -1472,7 +1476,7 @@ const I18N_ES = {
 <script>
 (function () {
   'use strict';
-  const APP_VERSION = 'v1.5.6';   // set from version.txt by app/build.ps1; change it there
+  const APP_VERSION = 'v1.5.7';   // set from version.txt by app/build.ps1; change it there
   const host = window.chrome && window.chrome.webview ? window.chrome.webview : null;
   const $ = (s, r) => (r || document).querySelector(s);
   const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
@@ -1484,6 +1488,7 @@ const I18N_ES = {
   // it opens on the newest once after an update. For a new version, add an entry at the top (and its notes' Spanish
   // in I18N_ES.strings). HISTORY[0].v should match APP_VERSION.
   const HISTORY = [
+    { v: 'v1.5.7', notes: ['Added Roblox Studio bootstrapper and launcher.'] },
     { v: 'v1.5.6', notes: ['Removed the Compare tab.'] },
     { v: 'v1.5.5', notes: ['Added a Compare tab.'] },
     { v: 'v1.5.4', notes: ['Fixed Roblox menu and icon glitches from experiment channels.'] },
@@ -1695,6 +1700,7 @@ const I18N_ES = {
         closeModal();
         go('play');
         if (launching) toast('Roblox is already starting. Try the Play button again in a moment.');
+        else if (typeof msg.link === 'string' && (msg.link.startsWith('roblox-studio:') || msg.link.startsWith('roblox-studio-auth:'))) startStudioLaunch(msg.link);
         else startLaunch(msg.link);
         break;
       case 'confirm-url': confirmLink(msg.url); break;
@@ -1964,10 +1970,18 @@ const I18N_ES = {
     if (text) st.textContent = text;
     if (typeof pct === 'number') $('#bar').style.transform = 'scaleX(' + Math.max(0, Math.min(1, pct)) + ')';
   }
-  function setLaunching(on) {
+  function setLaunching(on, isStudio) {
     launching = on;
     $('#launchBtn').disabled = on;
-    $('#launchLabel').textContent = on ? 'Launching…' : 'Launch Roblox';
+    const studioBtn = $('#launchStudioBtn');
+    if (studioBtn) studioBtn.disabled = on;
+    if (isStudio) {
+      if (studioBtn) $('#launchStudioLabel').textContent = on ? 'Starting Studio…' : 'Launch Studio';
+      $('#launchLabel').textContent = 'Launch Roblox';
+    } else {
+      $('#launchLabel').textContent = on ? 'Launching…' : 'Launch Roblox';
+      if (studioBtn) $('#launchStudioLabel').textContent = 'Launch Studio';
+    }
     if (on) $('#officialBtn').hidden = true;
   }
   // link: the roblox-player: link from a Play button on roblox.com (passed to Roblox unchanged), or nothing for the Roblox app home.
@@ -1993,12 +2007,24 @@ const I18N_ES = {
       st.textContent = 'Roblox is still limiting requests. Try again in ' + cooldownLeft() + ' s.'; st.classList.add('err');
       return;
     }
-    setLaunching(true);
+    setLaunching(true, false);
     setProgress(typeof link === 'string' ? 'Joining from the Roblox website…' : 'Starting…', 0.02);
     if (!host) { simulateLaunch(); return; }
     host.postMessage({ type: 'launch', unlockFps: state.settings.unlockFps, multiInstance: state.settings.multiInstance, closeAfterLaunch: state.settings.closeAfterLaunch,
       menuCap: !!state.settings.menuCap60, menuFps: state.settings.menuCapFps || 60, link: typeof link === 'string' ? link : null,
       sky: skiesUnlocked() ? state.settings.sky : 'default' });   // locked: Roblox's own sky, even if one was picked before
+  }
+  function startStudioLaunch(link) {
+    if (launching) return;
+    if (cooldownLeft() > 0) {
+      const st = $('#launchStatus');
+      st.textContent = 'Roblox is still limiting requests. Try again in ' + cooldownLeft() + ' s.'; st.classList.add('err');
+      return;
+    }
+    setLaunching(true, true);
+    setProgress(typeof link === 'string' ? 'Opening in Roblox Studio…' : 'Starting Roblox Studio…', 0.02);
+    if (!host) { simulateLaunch(); return; }
+    host.postMessage({ type: 'launch-studio', link: typeof link === 'string' ? link : null });
   }
   function launchFinished(error) {
     setLaunching(false);
@@ -2024,7 +2050,9 @@ const I18N_ES = {
     };
     tick();
   }
-  $('#launchBtn').addEventListener('click', startLaunch);
+  $('#launchBtn').addEventListener('click', () => startLaunch());
+  const studioBtn = $('#launchStudioBtn');
+  if (studioBtn) studioBtn.addEventListener('click', () => startStudioLaunch());
   $('#officialBtn').addEventListener('click', () => { if (host) host.postMessage({ type: 'launch-official' }); });
   $('#q-multi').addEventListener('change', e => {
     state.settings.multiInstance = e.target.checked;
