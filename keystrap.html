@@ -217,8 +217,31 @@ h2.sec { font-size: 12px; font-weight: 600; color: var(--fg-2); margin: 8px 0 -6
 .btn .ico { width: 16px; height: 16px; }
 .btn.primary { border: 0; color: var(--on-accent); background: linear-gradient(135deg, var(--accent), var(--accent-2)); }
 .btn.primary:hover { filter: brightness(1.05); color: var(--on-accent); }
-.btn.big { padding: 12px 22px; font-size: 15px; font-weight: 650; box-shadow: 0 8px 24px -10px rgba(var(--accent-2-rgb),.35); }
-.btn.big .ico { fill: currentColor; stroke: none; }
+.btn.big { padding: 12px 22px; font-size: 15px; font-weight: 650; }
+.btn.primary.big { box-shadow: 0 8px 24px -10px rgba(var(--accent-2-rgb),.35); }
+.btn.primary > .ico { fill: currentColor; stroke: none; }
+.btn.studio {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  color: var(--fg);
+  padding: 9px 18px;
+  font-size: 13.5px;
+  font-weight: 550;
+  box-shadow: none;
+  transition: background .15s ease, border-color .15s ease, color .15s ease;
+}
+.btn.studio:hover {
+  background: rgba(0, 162, 255, 0.1);
+  border-color: rgba(0, 162, 255, 0.35);
+  color: var(--white);
+}
+.btn.studio .ico {
+  color: #00A2FF;
+  fill: currentColor;
+  stroke: none;
+  width: 15px;
+  height: 15px;
+}
 .btn.ghost { background: transparent; border-color: transparent; color: var(--fg-2); }
 .btn.ghost:hover { background: rgba(255,255,255,.06); color: var(--white); }
 .btn.danger { color: var(--bad); }
@@ -707,7 +730,8 @@ html.native.shown .window { opacity: 1; }
     <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
     <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
     <symbol id="i-sparkle" viewBox="0 0 24 24"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M18 6l-2.5 2.5M8.5 15.5 6 18"/></symbol>
-    <symbol id="i-hammer" viewBox="0 0 24 24"><path d="m15 5 4 4-2 2-4-4 2-2Z"/><path d="m13 7-8.5 8.5a2.12 2.12 0 1 0 3 3L16 10"/></symbol>
+    <symbol id="i-studio" viewBox="0 0 24 24"><path transform="rotate(15 12 12)" fill="currentColor" fill-rule="evenodd" d="M4 4h16v16H4V4Zm5.5 5.5h5v5h-5v-5Z"/></symbol>
+    <symbol id="i-hammer" viewBox="0 0 24 24"><path fill="currentColor" d="m15 4 5 5-2 2-1.5-1.5-7 7-2-2 7-7L13 6z M6.5 15.5l-3 3a2.12 2.12 0 0 0 3 3l3-3z"/></symbol>
   </defs>
 </svg>
 
@@ -769,7 +793,7 @@ html.native.shown .window { opacity: 1; }
           </div>
           <div class="hero-actions">
             <button class="btn primary big" id="launchBtn"><svg class="ico"><use href="#i-play"/></svg><span id="launchLabel">Launch Roblox</span></button>
-            <button class="btn big" id="launchStudioBtn"><svg class="ico"><use href="#i-hammer"/></svg><span id="launchStudioLabel">Launch Studio</span></button>
+            <button class="btn studio" id="launchStudioBtn"><svg class="ico"><use href="#i-studio"/></svg><span id="launchStudioLabel">Launch Studio</span></button>
             <button class="btn ghost" id="rejoinBtn" hidden><svg class="ico"><use href="#i-refresh"/></svg>Rejoin last server</button>
             <button class="btn ghost" id="officialBtn" hidden>Open with the Roblox app instead</button>
           </div>
