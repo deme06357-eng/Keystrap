@@ -1,5 +1,7 @@
-# Build output (dist\WebView2Runtime alone is about 670 MB); rebuild with app\build.ps1
+# Build output (dist\WebView2Runtime alone is about 670 MB); rebuild with app\build.ps1 or rust\build.ps1
 dist/
+rust/target/
+rust/dist/
 *.exe
 *.dll
 app/keystrap.ico

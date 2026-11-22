@@ -1,0 +1,62 @@
+[package]
+name = "keystrap"
+version = "1.5.7"
+edition = "2021"
+build = "build.rs"
+
+[[bin]]
+name = "Keystrap"
+path = "src/main.rs"
+
+[[bin]]
+name = "Keystrap_Updater"
+path = "src/bin/updater.rs"
+
+[dependencies]
+base64 = "0.22.1"
+crc32fast = "1.5.5"
+crossbeam-channel = "0.5.17"
+flate2 = "1.1.11"
+http = "1.5.0"
+once_cell = "1.21.4"
+open = "5.4.5"
+parking_lot = "0.12.5"
+raw-window-handle = "0.6.2"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+tao = "0.30.8"
+time = { version = "0.3.55", features = ["formatting", "macros"] }
+ureq = { version = "2.12.1", features = ["json"] }
+url = "2.5.9"
+webview2-com = "0.33.0"
+windows = { version = "0.58.0", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Dwm",
+    "Win32_Graphics_Gdi",
+    "Win32_Security",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Com",
+    "Win32_System_Diagnostics_ToolHelp",
+    "Win32_System_IO",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Pipes",
+    "Win32_System_Registry",
+    "Win32_System_SystemInformation",
+    "Win32_System_Threading",
+    "Win32_UI_Controls",
+    "Win32_UI_Controls_Dialogs",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }
+wry = "0.47.2"
+
+[build-dependencies]
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+winres = "0.1.12"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = "symbols"
