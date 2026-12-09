@@ -346,6 +346,7 @@ fn main() {
     center_window(&window);
     let hwnd = get_hwnd(&window);
     configure_win32_window(hwnd);
+    paint_client_dark(hwnd);
 
     let proxy_playtime = proxy.clone();
     let playtime = Arc::new(PlaytimeTracker::new(Arc::new(move || {
@@ -423,7 +424,8 @@ fn main() {
     // Prepare HTML page bytes with doctype and inline IPC shim. Leaked for the
     // process lifetime so each page request can answer without copying the file.
     let mut full_html = String::with_capacity(KEYSTRAP_HTML_RAW.len() + INIT_SHIM_JS.len() + 64);
-    full_html.push_str("<!doctype html>\n<script>");
+    // Painted before the stylesheet, so the first frame is the app colour instead of white.
+    full_html.push_str("<!doctype html>\n<style>html,body{background:#1c1c1f;margin:0}</style>\n<script>");
     full_html.push_str(INIT_SHIM_JS);
     full_html.push_str("</script>\n");
     full_html.push_str(KEYSTRAP_HTML_RAW);
@@ -445,7 +447,7 @@ fn main() {
         .with_background_color((0x1c, 0x1c, 0x1f, 0xff))
         .with_devtools(dev_mode)
         .with_additional_browser_args(
-            "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,CalculateNativeWinOcclusion",
+            "--no-first-run --disable-extensions --disable-sync --disable-component-update --disable-background-networking --disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,CalculateNativeWinOcclusion,TranslateUI",
         )
         .with_custom_protocol("keystrap".to_string(), move |_id, request| {
             let path = request.uri().path();
@@ -1517,6 +1519,31 @@ fn get_hwnd(window: &Window) -> isize {
         }
     }
     0
+}
+
+fn paint_client_dark(hwnd_raw: isize) {
+    if hwnd_raw == 0 {
+        return;
+    }
+    unsafe {
+        use windows::Win32::Foundation::{COLORREF, RECT};
+        use windows::Win32::Graphics::Gdi::{CreateSolidBrush, FillRect, GetDC, ReleaseDC};
+        use windows::Win32::UI::WindowsAndMessaging::{
+            GetClientRect, SetClassLongPtrW, GCLP_HBRBACKGROUND,
+        };
+        let hwnd = HWND(hwnd_raw as *mut std::ffi::c_void);
+        // The window class erases with a white brush until WebView2 is up. Keep that erase dark.
+        // The brush stays with the class for the process lifetime.
+        let brush = CreateSolidBrush(COLORREF(0x001f1c1c));
+        SetClassLongPtrW(hwnd, GCLP_HBRBACKGROUND, brush.0 as _);
+        let dc = GetDC(hwnd);
+        if !dc.is_invalid() {
+            let mut rc = RECT::default();
+            let _ = GetClientRect(hwnd, &mut rc);
+            let _ = FillRect(dc, &rc, brush);
+            ReleaseDC(hwnd, dc);
+        }
+    }
 }
 
 fn configure_win32_window(hwnd_raw: isize) {

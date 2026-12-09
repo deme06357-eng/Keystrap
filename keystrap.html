@@ -704,10 +704,8 @@ html.native, html.native body { overflow: hidden; }
 html.native body { margin: 0; padding: 0; display: block; background: var(--mica); }
 html.native .window { max-width: none; height: 100%; min-height: 0; border: 0; border-radius: 0; box-shadow: none; }
 html.native .winctl button { cursor: pointer; }
-/* the app window opens in the page's background colour; the UI fades in once its first frame is ready */
-html.native .window { opacity: 0; transition: opacity .2s ease-out; animation: ks-failsafe 0s 3s forwards; }
-@keyframes ks-failsafe { to { opacity: 1; } }   /* never stay invisible, even if a script error stops the fade-in */
-html.native.shown .window { opacity: 1; }
+/* Show the shell as soon as the page is parsed. Waiting to fade in left a blank window on screen. */
+html.native .window { opacity: 1; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
