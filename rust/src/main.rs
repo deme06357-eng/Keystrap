@@ -26,6 +26,7 @@ use std::fs;
 use std::path::PathBuf;
 use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc;
 use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -40,7 +41,9 @@ use windows::Win32::Graphics::Dwm::{
 use windows::Win32::UI::WindowsAndMessaging::{
     GetWindowLongW, SetWindowLongW, GWL_STYLE, WS_MINIMIZEBOX,
 };
-use wry::{WebContext, WebViewBuilder};
+use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2Settings8;
+use windows::core::Interface;
+use wry::{WebContext, WebViewBuilder, WebViewBuilderExtWindows, WebViewExtWindows};
 
 const KEYSTRAP_HTML_RAW: &str = include_str!("../../keystrap.html");
 const KEYSTRAP_ICO_RAW: &[u8] = include_bytes!("../../app/keystrap.ico");
@@ -58,8 +61,7 @@ const INIT_SHIM_JS: &str = r#"
       try { fn(ev); } catch (e) { console.error(e); }
     }
   };
-  window.chrome = window.chrome || {};
-  window.chrome.webview = {
+  window.__keystrap_host = {
     postMessage: function(msg) {
       window.ipc.postMessage(typeof msg === 'string' ? msg : JSON.stringify(msg));
     },
@@ -71,6 +73,11 @@ const INIT_SHIM_JS: &str = r#"
       if (idx >= 0) listeners.splice(idx, 1);
     }
   };
+  window.addEventListener('error', function(e) {
+    try {
+      window.ipc.postMessage(JSON.stringify({ type: 'js-error', message: e.message + ' @ ' + e.lineno }));
+    } catch (_) {}
+  });
   document.addEventListener('click', function(e) {
     const a = e.target && e.target.closest ? e.target.closest('a[href]') : null;
     if (!a) return;
@@ -110,6 +117,8 @@ struct AppShared {
     last_progress: Mutex<(Instant, String)>,
     playtime: Arc<PlaytimeTracker>,
     discord: Arc<DiscordPresence>,
+    // Filled while WebView2 is starting, so the first paint doesn't wait on it.
+    installed_rx: Mutex<Option<mpsc::Receiver<Value>>>,
 }
 
 impl AppShared {
@@ -357,6 +366,11 @@ fn main() {
         .unwrap_or_default()
         .as_secs() as i64;
 
+    let (installed_tx, installed_rx) = mpsc::channel();
+    thread::spawn(move || {
+        let _ = installed_tx.send(version_info(Bootstrapper::get_installed()));
+    });
+
     let shared = Arc::new(AppShared {
         proxy: proxy.clone(),
         hwnd,
@@ -372,6 +386,7 @@ fn main() {
         last_progress: Mutex::new((Instant::now(), String::new())),
         playtime: Arc::clone(&playtime),
         discord: Arc::clone(&discord),
+        installed_rx: Mutex::new(Some(installed_rx)),
     });
 
     // Start single-instance link pipe listener
@@ -380,10 +395,19 @@ fn main() {
         let _ = proxy_pipe.send_event(UserEvent::LinkHandoff(msg));
     });
 
-    // Background playtime loader + 3s poll loop
+    // Playtime history is a small JSON read. Scanning Roblox's logs and looking up
+    // game names waits until the page is on screen, so that disk and network
+    // work doesn't compete with WebView2 starting.
     let shared_pt = Arc::clone(&shared);
     thread::spawn(move || {
         shared_pt.playtime.load_from_disk();
+        let wait_start = Instant::now();
+        while !shared_pt.page_ready.load(Ordering::SeqCst)
+            && wait_start.elapsed() < Duration::from_secs(15)
+        {
+            thread::sleep(Duration::from_millis(40));
+        }
+        thread::sleep(Duration::from_millis(300));
         shared_pt.playtime.resolve_missing_titles();
         shared_pt.playtime_ready.store(true, Ordering::SeqCst);
         shared_pt.playtime.poll();
@@ -396,32 +420,40 @@ fn main() {
         }
     });
 
-    // Prepare HTML page bytes with doctype
-    let mut full_html = String::with_capacity(KEYSTRAP_HTML_RAW.len() + 20);
-    full_html.push_str("<!doctype html>\n");
+    // Prepare HTML page bytes with doctype and inline IPC shim. Leaked for the
+    // process lifetime so each page request can answer without copying the file.
+    let mut full_html = String::with_capacity(KEYSTRAP_HTML_RAW.len() + INIT_SHIM_JS.len() + 64);
+    full_html.push_str("<!doctype html>\n<script>");
+    full_html.push_str(INIT_SHIM_JS);
+    full_html.push_str("</script>\n");
     full_html.push_str(KEYSTRAP_HTML_RAW);
-    let page_bytes = Arc::new(full_html.into_bytes());
+    let page_bytes: &'static [u8] = Box::leak(full_html.into_bytes().into_boxed_slice());
 
     log::write("Startup: Initializing WebView2…");
     let webview_data_dir = DATA_DIR.join("WebView2");
     let mut web_context = WebContext::new(Some(webview_data_dir));
 
-    let page_for_proto = Arc::clone(&page_bytes);
     let proxy_ipc = proxy.clone();
     let proxy_nav = proxy.clone();
     let proxy_newwin = proxy.clone();
 
+    // with_additional_browser_args replaces wry's defaults, so SmartScreen's
+    // feature flag stays in the list. CalculateNativeWinOcclusion is what the
+    // C# host turns off: it can hold the first paint until Windows decides the
+    // window is visible.
     let webview = WebViewBuilder::with_web_context(&mut web_context)
         .with_background_color((0x1c, 0x1c, 0x1f, 0xff))
         .with_devtools(dev_mode)
-        .with_initialization_script(INIT_SHIM_JS)
+        .with_additional_browser_args(
+            "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,CalculateNativeWinOcclusion",
+        )
         .with_custom_protocol("keystrap".to_string(), move |_id, request| {
             let path = request.uri().path();
             if path == "/" || path == "/index.html" {
                 Response::builder()
                     .status(200)
                     .header("Content-Type", "text/html; charset=utf-8")
-                    .body(Cow::Owned((*page_for_proto).clone()))
+                    .body(Cow::Borrowed(page_bytes))
                     .unwrap()
             } else {
                 Response::builder()
@@ -457,9 +489,16 @@ fn main() {
             })));
             false
         })
-        .with_url("http://keystrap.localhost/index.html")
         .build(&window)
         .expect("Failed to start WebView2");
+
+    // SmartScreen looked the built-in page up online before showing it: about
+    // 2 s on every start. The page is served from inside the exe. Set this
+    // before the first navigation.
+    disable_reputation_check(&webview);
+    if let Err(e) = webview.load_url("http://keystrap.localhost/index.html") {
+        log::write(format!("Loading the page failed: {}", e));
+    }
 
     log::write("Startup: Loading UI components…");
 
@@ -570,7 +609,12 @@ fn handle_ipc_command(shared: &Arc<AppShared>, msg_type: &str, msg: &Value) {
                 log::write("Startup: Checking your display…");
                 let refresh = Display::primary_refresh_rate();
                 log::write("Startup: Checking your Roblox install…");
-                let installed = version_info(Bootstrapper::get_installed());
+                let installed = s
+                    .installed_rx
+                    .lock()
+                    .take()
+                    .and_then(|rx| rx.recv().ok())
+                    .unwrap_or_else(|| version_info(Bootstrapper::get_installed()));
 
                 s.post(json!({
                     "type": "init",
@@ -598,11 +642,18 @@ fn handle_ipc_command(shared: &Arc<AppShared>, msg_type: &str, msg: &Value) {
                 if s.playtime_ready.load(Ordering::SeqCst) {
                     s.post(s.playtime.snapshot());
                 }
-                send_skies(Arc::clone(&s));
-                send_crosshair_default(Arc::clone(&s));
-                send_mods(Arc::clone(&s));
-                send_versions_size(Arc::clone(&s));
+                // The version check is a short request. Walking the installed
+                // Roblox tree (size, sky preview, cursors, mods) waits until
+                // the window has faded in.
                 check_roblox(Arc::clone(&s));
+                let heavy = Arc::clone(&s);
+                thread::spawn(move || {
+                    thread::sleep(Duration::from_millis(400));
+                    send_skies(Arc::clone(&heavy));
+                    send_crosshair_default(Arc::clone(&heavy));
+                    send_mods(Arc::clone(&heavy));
+                    send_versions_size(heavy);
+                });
             });
         }
         "webhook-test" => {
@@ -1116,7 +1167,7 @@ fn launch_player(shared: Arc<AppShared>, msg: Value) {
             .map_err(|e| (e, None))?;
 
             apply_customisations(&shared, &dir, &msg);
-            Bootstrapper::remove_old_client_settings(&dir);
+            Bootstrapper::apply_client_settings(&dir, get_bool(&msg, "fastTerrain"));
             Bootstrapper::enforce_clean_environment();
 
             if !get_bool(&msg, "multiInstance") {
@@ -1430,6 +1481,32 @@ fn test_notification(target: &str, number: i32) -> Notification {
             "Test notification",
             number % 2 == 0,
         )
+    }
+}
+
+fn disable_reputation_check(webview: &wry::WebView) {
+    unsafe {
+        let core = match webview.controller().CoreWebView2() {
+            Ok(core) => core,
+            Err(e) => {
+                log::write(format!("WebView2 core unavailable: {}", e));
+                return;
+            }
+        };
+        let settings = match core.Settings() {
+            Ok(settings) => settings,
+            Err(e) => {
+                log::write(format!("WebView2 settings unavailable: {}", e));
+                return;
+            }
+        };
+        let Ok(settings8) = settings.cast::<ICoreWebView2Settings8>() else {
+            log::write("This WebView2 runtime has no reputation-check switch; continuing");
+            return;
+        };
+        if let Err(e) = settings8.SetIsReputationCheckingRequired(false) {
+            log::write(format!("Couldn't turn off WebView2 reputation checks: {}", e));
+        }
     }
 }
 

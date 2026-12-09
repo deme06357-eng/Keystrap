@@ -73,7 +73,7 @@ button { font: inherit; color: inherit; }
 ::-webkit-scrollbar-thumb { background: rgba(255,255,255,.12); border-radius: 10px; border: 3px solid transparent; background-clip: padding-box; }
 ::-webkit-scrollbar-thumb:hover { background-color: rgba(255,255,255,.24); }
 
-.ico { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+.ico { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 
 /* ---------- window ---------- */
 .window {
@@ -205,6 +205,23 @@ h2.sec { font-size: 12px; font-weight: 600; color: var(--fg-2); margin: 8px 0 -6
 .hero p { margin: 0; color: var(--fg-2); line-height: 1.5; max-width: 46ch; }
 .hero .mark { position: absolute; right: -40px; top: -50px; width: 220px; height: 220px; opacity: .06; pointer-events: none; }
 .hero-actions { display: flex; flex-direction: column; align-items: stretch; gap: 8px; }
+.launch-pair {
+  display: flex; flex-direction: column; overflow: hidden;
+  border-radius: 12px;
+  background: linear-gradient(180deg, var(--accent) 0 54%, rgba(var(--accent-rgb), .16) 54%);
+}
+.launch-pair .btn { border: 0; border-radius: 0; box-shadow: none; }
+.launch-pair .btn:active { transform: none; }
+.launch-pair .btn.studio {
+  background: transparent;
+  color: var(--fg);
+  padding: 11px 22px;
+  font-size: 15px;
+  font-weight: 650;
+  border-top: 1px solid rgba(var(--on-accent-rgb), .14);
+}
+.launch-pair .btn.studio .ico { color: var(--accent); width: 16px; height: 16px; }
+.launch-pair .btn.studio:hover { background: rgba(var(--accent-rgb), .28); border-color: transparent; color: var(--white); }
 .btn {
   display: inline-flex; align-items: center; gap: 8px; justify-content: center;
   border: 1px solid var(--stroke); background: var(--card-hi); color: var(--fg);
@@ -702,36 +719,36 @@ html.native.shown .window { opacity: 1; }
       <stop offset="0" stop-color="#fffdd0"/>
       <stop offset="1" stop-color="#fff799"/>
     </linearGradient>
-    <!-- Keystrap mark: square tilted 15°, rounded square cut-out -->
+    <!-- Keystrap mark: square tilted 15°, rounded square cut-out. Other symbols are Iconsax Linear. -->
     <symbol id="logo" viewBox="0 0 1024 1024">
       <path transform="rotate(15 512 512)" fill="url(#logoGrad)" fill-rule="evenodd"
         d="M128 128H896V896H128Z M422 402H602A20 20 0 0 1 622 422V602A20 20 0 0 1 602 622H422A20 20 0 0 1 402 602V422A20 20 0 0 1 422 402Z"/>
     </symbol>
-    <!-- sidebar + UI icons: 24px grid, 1.75 stroke, round caps (styled by .ico) -->
-    <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.6 18.7 11.57a.5.5 0 0 1 0 .86L8 18.4Z"/></symbol>
-    <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M15.5 4.6a3.5 3.5 0 0 1 0 6.8"/><path d="M18 14.3a6.5 6.5 0 0 1 3.5 5.7"/></symbol>
-    <symbol id="i-timer" viewBox="0 0 24 24"><circle cx="12" cy="13.5" r="7.5"/><path d="M12 10v3.5l2.2 2.2"/><path d="M9.5 2.5h5"/></symbol>
-    <symbol id="i-cloud" viewBox="0 0 24 24"><path d="M7 19a4.5 4.5 0 0 1-.6-8.96A6 6 0 0 1 17.9 9.6 4.75 4.75 0 0 1 17.25 19Z"/></symbol>
-    <symbol id="i-crosshair" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><path d="M12 2.5v5M12 16.5v5M2.5 12h5M16.5 12h5"/></symbol>
-    <symbol id="i-ring" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/></symbol>
-    <symbol id="i-external" viewBox="0 0 24 24"><path d="M14 4h6v6"/><path d="M20 4l-9 9"/><path d="M18 14v4.5A1.5 1.5 0 0 1 16.5 20h-11A1.5 1.5 0 0 1 4 18.5v-11A1.5 1.5 0 0 1 5.5 6H10"/></symbol>
-    <symbol id="i-puzzle" viewBox="0 0 24 24"><path d="M11 5a1.5 1.5 0 0 1 3 0v.5a1 1 0 0 0 1 1h2.5a1 1 0 0 1 1 1V10a1 1 0 0 1-1 1h-.5a1.5 1.5 0 0 0 0 3h.5a1 1 0 0 1 1 1v2.5a1 1 0 0 1-1 1H15a1 1 0 0 1-1-1V17a1.5 1.5 0 0 0-3 0v.5a1 1 0 0 1-1 1H6.5a1 1 0 0 1-1-1V15a1 1 0 0 1 1-1H7a1.5 1.5 0 0 0 0-3h-.5a1 1 0 0 1-1-1V7.5a1 1 0 0 1 1-1H10a1 1 0 0 0 1-1V5Z"/></symbol>
-    <symbol id="i-gear" viewBox="0 0 24 24"><path d="M10.4 5.08L10.4 2.43 L13.6 2.43 L13.6 5.08 A7.1 7.1 0 0 1 15.76 5.98 L17.63 4.1 L19.9 6.37 L18.02 8.24 A7.1 7.1 0 0 1 18.92 10.4 L21.57 10.4 L21.57 13.6 L18.92 13.6 A7.1 7.1 0 0 1 18.02 15.76 L19.9 17.63 L17.63 19.9 L15.76 18.02 A7.1 7.1 0 0 1 13.6 18.92 L13.6 21.57 L10.4 21.57 L10.4 18.92 A7.1 7.1 0 0 1 8.24 18.02 L6.37 19.9 L4.1 17.63 L5.98 15.76 A7.1 7.1 0 0 1 5.08 13.6 L2.43 13.6 L2.43 10.4 L5.08 10.4 A7.1 7.1 0 0 1 5.98 8.24 L4.1 6.37 L6.37 4.1 L8.24 5.98 A7.1 7.1 0 0 1 10.4 5.08 Z"/><circle cx="12" cy="12" r="3"/></symbol>
-    <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a13.5 13.5 0 0 1 0 18 13.5 13.5 0 0 1 0-18Z"/></symbol>
-    <symbol id="i-doc" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h4"/></symbol>
-    <symbol id="i-dev" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9l3 3-3 3"/><path d="M13 15h4"/></symbol>
-    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-13.7-4.9L4 8"/><path d="M4 4v4h4"/><path d="M4 13a8 8 0 0 0 13.7 4.9L20 16"/><path d="M20 20v-4h-4"/></symbol>
-    <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5"/><path d="M12 7.5h.01"/></symbol>
-    <symbol id="i-monitor" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></symbol>
-    <symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5Z"/><path d="m3 13 9 5 9-5"/></symbol>
-    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
-    <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
-    <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></symbol>
-    <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
-    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
-    <symbol id="i-sparkle" viewBox="0 0 24 24"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M18 6l-2.5 2.5M8.5 15.5 6 18"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M4 12V8.44c0-4.42 3.13-6.23 6.96-4.02l3.09 1.78 3.09 1.78c3.83 2.21 3.83 5.83 0 8.04l-3.09 1.78-3.09 1.78C7.13 21.79 4 19.98 4 15.56V12Z"/></symbol>
+    <symbol id="i-users" viewBox="0 0 24 24"><path d="M9.16 10.87c-.1-.01-.22-.01-.33 0a4.42 4.42 0 0 1-4.27-4.43C4.56 3.99 6.54 2 9 2a4.435 4.435 0 0 1 .16 8.87ZM16.41 4c1.94 0 3.5 1.57 3.5 3.5 0 1.89-1.5 3.43-3.37 3.5a1.13 1.13 0 0 0-.26 0M4.16 14.56c-2.42 1.62-2.42 4.26 0 5.87 2.75 1.84 7.26 1.84 10.01 0 2.42-1.62 2.42-4.26 0-5.87-2.74-1.83-7.25-1.83-10.01 0ZM18.34 20c.72-.15 1.4-.44 1.96-.87 1.56-1.17 1.56-3.1 0-4.27-.55-.42-1.22-.7-1.93-.86"/></symbol>
+    <symbol id="i-timer" viewBox="0 0 24 24"><path d="M20.75 13.25c0 4.83-3.92 8.75-8.75 8.75s-8.75-3.92-8.75-8.75S7.17 4.5 12 4.5s8.75 3.92 8.75 8.75ZM12 8v5"/><path d="M9 2h6"/></symbol>
+    <symbol id="i-cloud" viewBox="0 0 24 24"><path d="M7.27 13.01a3.79 3.79 0 0 0-1.72-.41c-4.68.33-4.68 7.14 0 7.47h11.09c1.35.01 2.65-.49 3.64-1.4 3.29-2.87 1.53-8.64-2.8-9.19C15.92.11 2.39 3.67 5.6 12.6"/><path d="M15.85 9.92c.52-.26 1.09-.4 1.67-.41"/></symbol>
+    <symbol id="i-crosshair" viewBox="0 0 24 24"><path d="M12 19.5a7.5 7.5 0 1 0 0-15 7.5 7.5 0 0 0 0 15Z"/><path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM12 4V2M4 12H2M12 20v2M20 12h2"/></symbol>
+    <symbol id="i-ring" viewBox="0 0 24 24"><path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z"/></symbol>
+    <symbol id="i-external" viewBox="0 0 24 24"><path d="M13 11l8.2-8.2M22 6.8V2h-4.8M11 2H9C4 2 2 4 2 9v6c0 5 2 7 7 7h6c5 0 7-2 7-7v-2"/></symbol>
+    <symbol id="i-puzzle" viewBox="0 0 24 24"><path d="M22 8.52V3.98C22 2.57 21.36 2 19.77 2h-4.04c-1.59 0-2.23.57-2.23 1.98v4.53c0 1.42.64 1.98 2.23 1.98h4.04c1.59.01 2.23-.56 2.23-1.97ZM22 19.77v-4.04c0-1.59-.64-2.23-2.23-2.23h-4.04c-1.59 0-2.23.64-2.23 2.23v4.04c0 1.59.64 2.23 2.23 2.23h4.04c1.59 0 2.23-.64 2.23-2.23ZM10.5 8.52V3.98C10.5 2.57 9.86 2 8.27 2H4.23C2.64 2 2 2.57 2 3.98v4.53c0 1.42.64 1.98 2.23 1.98h4.04c1.59.01 2.23-.56 2.23-1.97ZM10.5 19.77v-4.04c0-1.59-.64-2.23-2.23-2.23H4.23c-1.59 0-2.23.64-2.23 2.23v4.04C2 21.36 2.64 22 4.23 22h4.04c1.59 0 2.23-.64 2.23-2.23Z"/></symbol>
+    <symbol id="i-gear" viewBox="0 0 24 24"><path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z"/><path d="M2 12.88v-1.76c0-1.04.85-1.9 1.9-1.9 1.81 0 2.55-1.28 1.64-2.85-.52-.9-.21-2.07.7-2.59l1.73-.99c.79-.47 1.81-.19 2.28.6l.11.19c.9 1.57 2.38 1.57 3.29 0l.11-.19c.47-.79 1.49-1.07 2.28-.6l1.73.99c.91.52 1.22 1.69.7 2.59-.91 1.57-.17 2.85 1.64 2.85 1.04 0 1.9.85 1.9 1.9v1.76c0 1.04-.85 1.9-1.9 1.9-1.81 0-2.55 1.28-1.64 2.85.52.91.21 2.07-.7 2.59l-1.73.99c-.79.47-1.81.19-2.28-.6l-.11-.19c-.9-1.57-2.38-1.57-3.29 0l-.11.19c-.47.79-1.49 1.07-2.28.6l-1.73-.99a1.899 1.899 0 0 1-.7-2.59c.91-1.57.17-2.85-1.64-2.85-1.05 0-1.9-.86-1.9-1.9Z"/></symbol>
+    <symbol id="i-globe" viewBox="0 0 24 24"><path d="M12 22c5.523 0 10-4.477 10-10S17.523 2 12 2 2 6.477 2 12s4.477 10 10 10Z"/><path d="M8 3h1a28.424 28.424 0 0 0 0 18H8M15 3a28.424 28.424 0 0 1 0 18"/><path d="M3 16v-1a28.424 28.424 0 0 0 18 0v1M3 9a28.424 28.424 0 0 1 18 0"/></symbol>
+    <symbol id="i-doc" viewBox="0 0 24 24"><path d="M21 7v10c0 3-1.5 5-5 5H8c-3.5 0-5-2-5-5V7c0-3 1.5-5 5-5h8c3.5 0 5 2 5 5Z"/><path d="M14.5 4.5v2c0 1.1.9 2 2 2h2M8 13h4M8 17h8"/></symbol>
+    <symbol id="i-dev" viewBox="0 0 24 24"><path d="m8 10-2 2 2 2M16 10l2 2-2 2"/><path d="M12 22c5.523 0 10-4.477 10-10S17.523 2 12 2 2 6.477 2 12s4.477 10 10 10ZM13 9.67l-2 4.66"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M22 12c0 5.52-4.48 10-10 10s-8.89-5.56-8.89-5.56m0 0h4.52m-4.52 0v5M2 12C2 6.48 6.44 2 12 2c6.67 0 10 5.56 10 5.56m0 0v-5m0 5h-4.44"/></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24"><path d="M12 22c5.5 0 10-4.5 10-10S17.5 2 12 2 2 6.5 2 12s4.5 10 10 10ZM12 8v5"/><path d="M11.995 16h.009"/></symbol>
+    <symbol id="i-monitor" viewBox="0 0 24 24"><path d="M6.44 2h11.11C21.11 2 22 2.89 22 6.44v6.33c0 3.56-.89 4.44-4.44 4.44H6.44C2.89 17.22 2 16.33 2 12.78V6.44C2 2.89 2.89 2 6.44 2ZM12 17.22V22M2 13h20M7.5 22h9"/></symbol>
+    <symbol id="i-layers" viewBox="0 0 24 24"><path d="M13.01 2.92l5.9 2.62c1.7.75 1.7 1.99 0 2.74l-5.9 2.62c-.67.3-1.77.3-2.44 0l-5.9-2.62c-1.7-.75-1.7-1.99 0-2.74l5.9-2.62c.67-.3 1.77-.3 2.44 0z"/><path d="M3 11c0 .84.63 1.81 1.4 2.15l6.79 3.02c.52.23 1.11.23 1.62 0l6.79-3.02c.77-.34 1.4-1.31 1.4-2.15"/><path d="M3 16c0 .93.55 1.77 1.4 2.15l6.79 3.02c.52.23 1.11.23 1.62 0l6.79-3.02c.85-.38 1.4-1.22 1.4-2.15"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M6 12h12M12 18V6"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M12 22c5.5 0 10-4.5 10-10S17.5 2 12 2 2 6.5 2 12s4.5 10 10 10ZM9.17 14.83l5.66-5.66M14.83 14.83 9.17 9.17"/></symbol>
+    <symbol id="i-folder" viewBox="0 0 24 24"><path d="M22 11v6c0 4-1 5-5 5H7c-4 0-5-1-5-5V7c0-4 1-5 5-5h1.5c1.5 0 1.83.44 2.4 1.2l1.5 2c.38.5.6.8 1.6.8h3c4 0 5 1 5 5Z"/></symbol>
+    <symbol id="i-chevron" viewBox="0 0 24 24"><path d="M19.92 8.95l-6.52 6.52c-.77.77-2.03.77-2.8 0L4.08 8.95"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M12 22c5.5 0 10-4.5 10-10S17.5 2 12 2 2 6.5 2 12s4.5 10 10 10Z"/><path d="m7.75 12 2.83 2.83 5.67-5.66"/></symbol>
+    <symbol id="i-sparkle" viewBox="0 0 24 24"><path d="m17.29 4.14-.07 3.79c-.01.52.32 1.21.74 1.52l2.48 1.88c1.59 1.2 1.33 2.67-.57 3.27l-3.23 1.01c-.54.17-1.11.76-1.25 1.31l-.77 2.94c-.61 2.32-2.13 2.55-3.39.51l-1.76-2.85c-.32-.52-1.08-.91-1.68-.88l-3.34.17c-2.39.12-3.07-1.26-1.51-3.08l1.98-2.3c.37-.43.54-1.23.37-1.77L4.28 6.43c-.59-1.9.47-2.95 2.36-2.33l2.95.97c.5.16 1.25.05 1.67-.26l3.08-2.22c1.66-1.2 2.99-.5 2.95 1.55ZM21.91 22l-3.03-3.03"/></symbol>
     <symbol id="i-studio" viewBox="0 0 24 24"><path transform="rotate(15 12 12)" fill="currentColor" fill-rule="evenodd" d="M4 4h16v16H4V4Zm5.5 5.5h5v5h-5v-5Z"/></symbol>
-    <symbol id="i-hammer" viewBox="0 0 24 24"><path fill="currentColor" d="m15 4 5 5-2 2-1.5-1.5-7 7-2-2 7-7L13 6z M6.5 15.5l-3 3a2.12 2.12 0 0 0 3 3l3-3z"/></symbol>
+    <symbol id="i-hammer" viewBox="0 0 24 24"><path d="M6 2h12c1.1 0 2 .9 2 2v4.32H4V4c0-1.1.9-2 2-2zM4 8.32v3.56c0 1.08.58 2.08 1.53 2.61l2.96 1.67c.63.35 1.02 1.02 1.02 1.74V20c0 1.1.9 2 2 2h1c1.1 0 2-.9 2-2v-2.1c0-.72.39-1.39 1.02-1.74l2.96-1.67c.94-.53 1.53-1.53 1.53-2.61V8.32H4z"/></symbol>
+    <symbol id="i-terrain" viewBox="0 0 24 24"><path d="M6.09 13.28h3.09v7.2c0 1.68.91 2.02 2.02.76l7.57-8.6c.93-1.05.54-1.92-.87-1.92h-3.09v-7.2c0-1.68-.91-2.02-2.02-.76l-7.57 8.6c-.92 1.06-.53 1.92.87 1.92Z"/></symbol>
   </defs>
 </svg>
 
@@ -754,7 +771,7 @@ html.native.shown .window { opacity: 1; }
         <svg aria-hidden="true"><use href="#logo"/></svg>
         <div>
           <div class="wm">Keystrap</div>
-          <div class="tag">Roblox launcher</div>
+          <div class="tag">Keystrap is your Keystrap</div>
         </div>
       </div>
 
@@ -792,8 +809,10 @@ html.native.shown .window { opacity: 1; }
             <div class="launch-status" id="launchStatus"></div>
           </div>
           <div class="hero-actions">
-            <button class="btn primary big" id="launchBtn"><svg class="ico"><use href="#i-play"/></svg><span id="launchLabel">Launch Roblox</span></button>
-            <button class="btn studio" id="launchStudioBtn"><svg class="ico"><use href="#i-studio"/></svg><span id="launchStudioLabel">Launch Studio</span></button>
+            <div class="launch-pair">
+              <button class="btn primary big" id="launchBtn"><svg class="ico"><use href="#i-play"/></svg><span id="launchLabel">Launch Roblox</span></button>
+              <button class="btn studio" id="launchStudioBtn"><svg class="ico"><use href="#i-studio"/></svg><span id="launchStudioLabel">Launch Studio</span></button>
+            </div>
             <button class="btn ghost" id="rejoinBtn" hidden><svg class="ico"><use href="#i-refresh"/></svg>Rejoin last server</button>
             <button class="btn ghost" id="officialBtn" hidden>Open with the Roblox app instead</button>
           </div>
@@ -815,6 +834,11 @@ html.native.shown .window { opacity: 1; }
             <svg class="ico"><use href="#i-layers"/></svg>
             <div class="txt"><div class="t">Multi-instance</div><div class="d">Run more than one Roblox window. Keep Keystrap open while you play.</div></div>
             <label class="switch"><input type="checkbox" id="q-multi" aria-label="Multi-instance"><span></span></label>
+          </div>
+          <div class="row">
+            <svg class="ico"><use href="#i-terrain"/></svg>
+            <div class="txt"><div class="t">Faster terrain loading</div><div class="d">Allocates more streaming time and reduces terrain texture slice overhead so worlds load faster.</div></div>
+            <label class="switch"><input type="checkbox" id="q-terrain" aria-label="Faster terrain loading"><span></span></label>
           </div>
           <div class="row">
             <svg class="ico"><use href="#i-ring"/></svg>
@@ -1093,7 +1117,7 @@ html.native.shown .window { opacity: 1; }
 const I18N_ES = {
   strings: {
     // sidebar
-    'Roblox launcher': 'Launcher de Roblox',
+    'Keystrap is your Keystrap': 'Keystrap es tu Keystrap',
     'Play': 'Jugar', 'Profiles': 'Perfiles', 'Playtime': 'Tiempo de juego', 'Custom Skies': 'Cielos personalizados',
     'Open source': 'Código abierto', 'Updates itself': 'Se actualiza solo', 'Server location': 'Ubicación del servidor',
     'Playtime tracker': 'Registro de tiempo de juego', 'Custom crosshairs': 'Miras personalizadas', 'Custom font and sounds': 'Fuente y sonidos personalizados',
@@ -1501,7 +1525,7 @@ const I18N_ES = {
 (function () {
   'use strict';
   const APP_VERSION = 'v1.5.7';   // set from version.txt by app/build.ps1; change it there
-  const host = window.chrome && window.chrome.webview ? window.chrome.webview : null;
+  const host = window.__keystrap_host || (window.chrome && window.chrome.webview ? window.chrome.webview : null);
   const $ = (s, r) => (r || document).querySelector(s);
   const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -1584,7 +1608,7 @@ const I18N_ES = {
     const id = uid();
     return {
       version: 1, activeProfile: id, lastSeenChangelog: null,
-      settings: { unlockFps: true, multiInstance: false, closeAfterLaunch: false, menuCap60: false, menuCapFps: 60, cursorRing: true, linkWarning: true, handleLinks: true, discordRpc: true, discordAppId: '', crashReports: true, sky: 'default', language: 'en', accent: DEFAULT_ACCENT,
+      settings: { unlockFps: true, multiInstance: false, fastTerrain: false, closeAfterLaunch: false, menuCap60: false, menuCapFps: 60, cursorRing: true, linkWarning: true, handleLinks: true, discordRpc: true, discordAppId: '', crashReports: true, sky: 'default', language: 'en', accent: DEFAULT_ACCENT,
         crosshair: { style: 'default', color: '#ffffff', scale: 100, outline: true, image: null } },
       profiles: [{ id, name: 'Main', color: 0, lastUsed: null }]
     };
@@ -1964,6 +1988,7 @@ const I18N_ES = {
     $('#statClient').textContent = env.installed ? (env.installed.version || env.installed.guid) : 'Not installed';
     renderFps();
     $('#q-multi').checked = state.settings.multiInstance;
+    $('#q-terrain').checked = !!state.settings.fastTerrain;
     renderRejoin();
   }
   // Best-effort "Rejoin last server": shown once Keystrap knows a server you were in. It asks the app to open the
@@ -2034,7 +2059,7 @@ const I18N_ES = {
     setLaunching(true, false);
     setProgress(typeof link === 'string' ? 'Joining from the Roblox website…' : 'Starting…', 0.02);
     if (!host) { simulateLaunch(); return; }
-    host.postMessage({ type: 'launch', unlockFps: state.settings.unlockFps, multiInstance: state.settings.multiInstance, closeAfterLaunch: state.settings.closeAfterLaunch,
+    host.postMessage({ type: 'launch', unlockFps: state.settings.unlockFps, multiInstance: state.settings.multiInstance, fastTerrain: !!state.settings.fastTerrain, closeAfterLaunch: state.settings.closeAfterLaunch,
       menuCap: !!state.settings.menuCap60, menuFps: state.settings.menuCapFps || 60, link: typeof link === 'string' ? link : null,
       sky: skiesUnlocked() ? state.settings.sky : 'default' });   // locked: Roblox's own sky, even if one was picked before
   }
@@ -2083,6 +2108,11 @@ const I18N_ES = {
     save();
     if (host) host.postMessage({ type: 'multi-instance', on: e.target.checked });
     toast('Multi-instance ' + (e.target.checked ? 'on' : 'off'));
+  });
+  $('#q-terrain').addEventListener('change', e => {
+    state.settings.fastTerrain = e.target.checked;
+    save();
+    toast('Faster terrain loading ' + (e.target.checked ? 'on' : 'off'));
   });
 
   // ---------- profiles ----------

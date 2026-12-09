@@ -8,9 +8,12 @@ use crate::version::user_agent;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::fs::{self, File};
-use std::io::{Read, Write};
+use std::io::{BufWriter, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command};
+use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
+use std::sync::{Arc, Mutex};
+use std::thread;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use windows::core::PCWSTR;
 use windows::Win32::System::Registry::{
@@ -37,6 +40,13 @@ struct Package {
     name: String,
     md5: String,
     packed_size: i64,
+}
+
+struct DownloadJob {
+    pkg: Package,
+    file: PathBuf,
+    url: String,
+    target: String,
 }
 
 pub struct Bootstrapper;
@@ -243,7 +253,7 @@ impl Bootstrapper {
 
     pub fn install(
         v: &RobloxVersion,
-        mut progress: impl FnMut(&str, f64),
+        mut progress: impl FnMut(&str, f64) + Send + 'static,
     ) -> Result<PathBuf, String> {
         let dir = VERSIONS_DIR.join(&v.guid);
         if dir.join(Self::MARKER).exists() && dir.join(Self::PLAYER_EXE).exists() {
@@ -266,6 +276,7 @@ impl Bootstrapper {
         let manifest_url = format!("{}{}-rbxPkgManifest.txt", Self::CDN, v.guid);
         let agent = ureq::AgentBuilder::new()
             .timeout(Duration::from_secs(600))
+            .max_idle_connections(8)
             .build();
         let manifest_text = agent
             .get(&manifest_url)
@@ -276,42 +287,7 @@ impl Bootstrapper {
             .map_err(|_| "Couldn't download Roblox. Check your internet connection and try again.".to_string())?;
 
         let packages = Self::parse_manifest(&manifest_text)?;
-        let total: i64 = packages.iter().map(|p| p.packed_size).sum::<i64>().max(1);
-        let mut done: i64 = 0;
-
-        for pkg in &packages {
-            let target = match Self::package_dir(&pkg.name) {
-                Some(t) => t,
-                None => {
-                    if pkg.name.to_ascii_lowercase().ends_with(".zip") {
-                        log::write(format!("Skipping unknown package {}", pkg.name));
-                    }
-                    done += pkg.packed_size;
-                    continue;
-                }
-            };
-
-            let file = DOWNLOADS_DIR.join(format!("{}-{}", v.guid, pkg.name));
-            let start = done;
-            let label = format!("Downloading Roblox ({})…", pkg.name);
-            let pkg_url = format!("{}{}-{}", Self::CDN, v.guid, pkg.name);
-
-            Self::download_verified(&agent, &pkg_url, &file, pkg, |bytes| {
-                let pct = 0.05 + 0.85 * ((start + bytes) as f64 / total as f64);
-                progress(&label, pct);
-            })?;
-
-            let pct = 0.05 + 0.85 * ((start + pkg.packed_size) as f64 / total as f64);
-            progress(&format!("Extracting {}…", pkg.name), pct);
-            let dest_target = if target.is_empty() {
-                dir.clone()
-            } else {
-                dir.join(target)
-            };
-            extract_zip(&file, &dest_target)?;
-            let _ = fs::remove_file(&file);
-            done += pkg.packed_size;
-        }
+        Self::install_packages(&agent, &dir, &v.guid, packages, "Downloading Roblox", progress)?;
 
         fs::write(dir.join("AppSettings.xml"), Self::APP_SETTINGS_XML).map_err(|e| e.to_string())?;
         if !dir.join(Self::PLAYER_EXE).exists() {
@@ -339,7 +315,7 @@ impl Bootstrapper {
 
     pub fn install_studio(
         v: &RobloxVersion,
-        mut progress: impl FnMut(&str, f64),
+        mut progress: impl FnMut(&str, f64) + Send + 'static,
     ) -> Result<PathBuf, String> {
         let dir = STUDIO_VERSIONS_DIR.join(&v.guid);
         if dir.join(Self::MARKER).exists() && dir.join(Self::STUDIO_EXE).exists() {
@@ -362,6 +338,7 @@ impl Bootstrapper {
         let manifest_url = format!("{}{}-rbxPkgManifest.txt", Self::CDN, v.guid);
         let agent = ureq::AgentBuilder::new()
             .timeout(Duration::from_secs(600))
+            .max_idle_connections(8)
             .build();
         let manifest_text = agent
             .get(&manifest_url)
@@ -372,42 +349,14 @@ impl Bootstrapper {
             .map_err(|_| "Couldn't download Roblox. Check your internet connection and try again.".to_string())?;
 
         let packages = Self::parse_manifest(&manifest_text)?;
-        let total: i64 = packages.iter().map(|p| p.packed_size).sum::<i64>().max(1);
-        let mut done: i64 = 0;
-
-        for pkg in &packages {
-            let target = match Self::package_dir(&pkg.name) {
-                Some(t) => t,
-                None => {
-                    if pkg.name.to_ascii_lowercase().ends_with(".zip") {
-                        log::write(format!("Skipping unknown package {}", pkg.name));
-                    }
-                    done += pkg.packed_size;
-                    continue;
-                }
-            };
-
-            let file = DOWNLOADS_DIR.join(format!("{}-{}", v.guid, pkg.name));
-            let start = done;
-            let label = format!("Downloading Roblox Studio ({})…", pkg.name);
-            let pkg_url = format!("{}{}-{}", Self::CDN, v.guid, pkg.name);
-
-            Self::download_verified(&agent, &pkg_url, &file, pkg, |bytes| {
-                let pct = 0.05 + 0.85 * ((start + bytes) as f64 / total as f64);
-                progress(&label, pct);
-            })?;
-
-            let pct = 0.05 + 0.85 * ((start + pkg.packed_size) as f64 / total as f64);
-            progress(&format!("Extracting {}…", pkg.name), pct);
-            let dest_target = if target.is_empty() {
-                dir.clone()
-            } else {
-                dir.join(target)
-            };
-            extract_zip(&file, &dest_target)?;
-            let _ = fs::remove_file(&file);
-            done += pkg.packed_size;
-        }
+        Self::install_packages(
+            &agent,
+            &dir,
+            &v.guid,
+            packages,
+            "Downloading Roblox Studio",
+            progress,
+        )?;
 
         fs::write(dir.join("AppSettings.xml"), Self::APP_SETTINGS_XML).map_err(|e| e.to_string())?;
         if !dir.join(Self::STUDIO_EXE).exists() {
@@ -458,6 +407,123 @@ impl Bootstrapper {
         Ok(list)
     }
 
+    /// Downloads known packages four at a time, then extracts them in order.
+    fn install_packages(
+        agent: &ureq::Agent,
+        dir: &Path,
+        guid: &str,
+        packages: Vec<Package>,
+        downloading: &str,
+        progress: impl FnMut(&str, f64) + Send + 'static,
+    ) -> Result<(), String> {
+        let total: i64 = packages.iter().map(|p| p.packed_size).sum::<i64>().max(1);
+        let mut skipped = 0i64;
+        let mut jobs = Vec::new();
+        for pkg in packages {
+            let target = match Self::package_dir(&pkg.name) {
+                Some(t) => t.to_string(),
+                None => {
+                    if pkg.name.to_ascii_lowercase().ends_with(".zip") {
+                        log::write(format!("Skipping unknown package {}", pkg.name));
+                    }
+                    skipped += pkg.packed_size;
+                    continue;
+                }
+            };
+            jobs.push(DownloadJob {
+                file: DOWNLOADS_DIR.join(format!("{}-{}", guid, pkg.name)),
+                url: format!("{}{}-{}", Self::CDN, guid, pkg.name),
+                target,
+                pkg,
+            });
+        }
+        let plan: Vec<(String, PathBuf, String, i64)> = jobs
+            .iter()
+            .map(|j| {
+                (
+                    j.pkg.name.clone(),
+                    j.file.clone(),
+                    j.target.clone(),
+                    j.pkg.packed_size,
+                )
+            })
+            .collect();
+
+        let bytes_done = Arc::new(AtomicI64::new(skipped));
+        let failed = Arc::new(AtomicBool::new(false));
+        let error: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(None));
+        let progress = Arc::new(Mutex::new(progress));
+        let queue = Arc::new(Mutex::new(jobs));
+        let workers = 4.min(queue.lock().map(|q| q.len()).unwrap_or(0));
+        let mut handles = Vec::with_capacity(workers);
+        for _ in 0..workers {
+            let queue = Arc::clone(&queue);
+            let agent = agent.clone();
+            let bytes_done = Arc::clone(&bytes_done);
+            let failed = Arc::clone(&failed);
+            let error = Arc::clone(&error);
+            let progress = Arc::clone(&progress);
+            let downloading = downloading.to_string();
+            handles.push(thread::spawn(move || {
+                loop {
+                    if failed.load(Ordering::Relaxed) {
+                        break;
+                    }
+                    let job = match queue.lock() {
+                        Ok(mut q) => q.pop(),
+                        Err(_) => None,
+                    };
+                    let Some(job) = job else { break };
+                    let mut last = 0i64;
+                    let res = Self::download_verified(&agent, &job.url, &job.file, &job.pkg, |bytes| {
+                        let delta = if bytes >= last { bytes - last } else { bytes };
+                        last = bytes;
+                        if delta <= 0 {
+                            return;
+                        }
+                        let so_far = bytes_done.fetch_add(delta, Ordering::Relaxed) + delta;
+                        if let Ok(mut p) = progress.lock() {
+                            let pct = (0.05 + 0.85 * (so_far as f64 / total as f64)).min(0.9);
+                            p(&format!("{downloading} ({})…", job.pkg.name), pct);
+                        }
+                    });
+                    if let Err(e) = res {
+                        failed.store(true, Ordering::Relaxed);
+                        if let Ok(mut slot) = error.lock() {
+                            if slot.is_none() {
+                                *slot = Some(e);
+                            }
+                        }
+                        break;
+                    }
+                }
+            }));
+        }
+        for handle in handles {
+            let _ = handle.join();
+        }
+        if let Some(e) = error.lock().ok().and_then(|mut g| g.take()) {
+            return Err(e);
+        }
+
+        let mut extracted = skipped;
+        for (name, file, target, size) in plan {
+            extracted += size;
+            let pct = 0.05 + 0.85 * (extracted as f64 / total as f64);
+            if let Ok(mut p) = progress.lock() {
+                p(&format!("Extracting {name}…"), pct);
+            }
+            let dest = if target.is_empty() {
+                dir.to_path_buf()
+            } else {
+                dir.join(target)
+            };
+            extract_zip(&file, &dest)?;
+            let _ = fs::remove_file(&file);
+        }
+        Ok(())
+    }
+
     fn download_verified(
         agent: &ureq::Agent,
         url: &str,
@@ -484,8 +550,11 @@ impl Bootstrapper {
                             .to_string()
                     })?;
                 let mut reader = resp.into_reader();
-                let mut dst = File::create(file).map_err(|e| e.to_string())?;
-                let mut buf = [0u8; 81920];
+                let mut dst = BufWriter::with_capacity(
+                    1024 * 1024,
+                    File::create(file).map_err(|e| e.to_string())?,
+                );
+                let mut buf = [0u8; 256 * 1024];
                 let mut read_total = 0i64;
                 loop {
                     let n = reader.read(&mut buf).map_err(|_| {
@@ -547,6 +616,34 @@ impl Bootstrapper {
                     )),
                 }
             }
+        }
+    }
+
+    pub fn apply_client_settings(dir: &Path, fast_terrain: bool) {
+        if !fast_terrain {
+            Self::remove_old_client_settings(dir);
+            return;
+        }
+        let settings_dir = dir.join("ClientSettings");
+        if let Err(e) = fs::create_dir_all(&settings_dir) {
+            log::write(format!("Couldn't create ClientSettings folder: {}", e));
+            return;
+        }
+        let payload = json!({
+            "FIntTerrainArraySliceSize": "4",
+            "DFIntDesiredStreamJobTimeMSPerThread": "12",
+            "DFIntDesiredStreamJobTimeMSPerThread2": "12",
+            "DFIntStreamingLodWorkMaxPercent": "50",
+            "FFlagParallelTerrainBroadphase2": "True",
+            "FFlagTerrainProcessTPAsync": "True",
+            "FFlagUseHashMapForPendingTerrain": "True"
+        });
+        let file = settings_dir.join("ClientAppSettings.json");
+        match serde_json::to_string_pretty(&payload)
+            .and_then(|s| fs::write(&file, s).map_err(serde_json::Error::io))
+        {
+            Ok(()) => log::write("Faster terrain loading: applied ClientAppSettings.json"),
+            Err(e) => log::write(format!("Couldn't write ClientAppSettings.json: {}", e)),
         }
     }
 

@@ -1980,6 +1980,7 @@ namespace Keystrap
         static HttpClient CreateClient()
         {
             ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
+            ServicePointManager.DefaultConnectionLimit = 8;
             var client = new HttpClient();
             client.Timeout = TimeSpan.FromMinutes(10);
             client.DefaultRequestHeaders.UserAgent.ParseAdd(AppInfo.UserAgent);
@@ -2104,30 +2105,7 @@ namespace Keystrap
 
             progress("Reading Roblox's package list…", 0.03);
             List<Package> packages = ParseManifest(await http.GetStringAsync(Cdn + v.Guid + "-rbxPkgManifest.txt"));
-            long total = Math.Max(1, packages.Sum(p => p.PackedSize));
-            long done = 0;
-
-            foreach (Package pkg in packages)
-            {
-                string target;
-                if (!PackageDirs.TryGetValue(pkg.Name, out target))
-                {
-                    if (pkg.Name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)) Log.Write("Skipping unknown package " + pkg.Name);
-                    done += pkg.PackedSize;
-                    continue;
-                }
-
-                string file = Path.Combine(Paths.Downloads, v.Guid + "-" + pkg.Name);
-                long start = done;
-                string label = "Downloading Roblox (" + pkg.Name + ")…";
-                await DownloadVerifiedAsync(Cdn + v.Guid + "-" + pkg.Name, file, pkg,
-                    bytes => progress(label, 0.05 + 0.85 * (start + bytes) / total));
-
-                progress("Extracting " + pkg.Name + "…", 0.05 + 0.85 * (start + pkg.PackedSize) / total);
-                Extract(file, Path.Combine(dir, target));
-                File.Delete(file);
-                done += pkg.PackedSize;
-            }
+            await InstallPackagesAsync(dir, v.Guid, packages, "Downloading Roblox", progress);
 
             File.WriteAllText(Path.Combine(dir, "AppSettings.xml"), AppSettingsXml);
             if (!File.Exists(Path.Combine(dir, PlayerExe)))
@@ -2156,6 +2134,56 @@ namespace Keystrap
             return list;
         }
 
+        static async Task InstallPackagesAsync(string dir, string guid, List<Package> packages, string downloading, Action<string, double> progress)
+        {
+            long total = Math.Max(1, packages.Sum(p => p.PackedSize));
+            var jobs = new List<Package>();
+            long skipped = 0;
+            foreach (Package pkg in packages)
+            {
+                if (!PackageDirs.ContainsKey(pkg.Name))
+                {
+                    if (pkg.Name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)) Log.Write("Skipping unknown package " + pkg.Name);
+                    skipped += pkg.PackedSize;
+                    continue;
+                }
+                jobs.Add(pkg);
+            }
+
+            long done = skipped;
+            var gate = new SemaphoreSlim(4);
+            var reportLock = new object();
+            await Task.WhenAll(jobs.Select(async pkg =>
+            {
+                await gate.WaitAsync();
+                try
+                {
+                    string file = Path.Combine(Paths.Downloads, guid + "-" + pkg.Name);
+                    var read = new long[1];
+                    await DownloadVerifiedAsync(Cdn + guid + "-" + pkg.Name, file, pkg, bytes =>
+                    {
+                        long prev = Interlocked.Exchange(ref read[0], bytes);
+                        long delta = bytes >= prev ? bytes - prev : bytes;
+                        if (delta <= 0) return;
+                        long soFar = Interlocked.Add(ref done, delta);
+                        lock (reportLock)
+                            progress(downloading + " (" + pkg.Name + ")…", Math.Min(0.9, 0.05 + 0.85 * soFar / (double)total));
+                    });
+                }
+                finally { gate.Release(); }
+            }));
+
+            long extracted = skipped;
+            foreach (Package pkg in jobs)
+            {
+                string file = Path.Combine(Paths.Downloads, guid + "-" + pkg.Name);
+                extracted += pkg.PackedSize;
+                progress("Extracting " + pkg.Name + "…", 0.05 + 0.85 * extracted / (double)total);
+                Extract(file, Path.Combine(dir, PackageDirs[pkg.Name]));
+                File.Delete(file);
+            }
+        }
+
         static async Task DownloadVerifiedAsync(string url, string file, Package pkg, Action<long> onBytes)
         {
             if (File.Exists(file) && Md5Of(file) == pkg.Md5) { onBytes(pkg.PackedSize); return; }
@@ -2169,7 +2197,7 @@ namespace Keystrap
                         using (Stream src = await resp.Content.ReadAsStreamAsync())
                         using (FileStream dst = File.Create(file))
                         {
-                            var buffer = new byte[81920];
+                            var buffer = new byte[262144];
                             long read = 0;
                             int n;
                             while ((n = await src.ReadAsync(buffer, 0, buffer.Length)) > 0)
@@ -2224,6 +2252,33 @@ namespace Keystrap
                 catch (Exception ex) { Log.Write("Couldn't remove old version " + dir + ": " + ex.Message); }
             }
             try { if (Directory.Exists(Paths.Downloads)) Directory.Delete(Paths.Downloads, true); } catch { }
+        }
+
+        public static void ApplyClientSettings(string dir, bool fastTerrain)
+        {
+            if (!fastTerrain)
+            {
+                RemoveOldClientSettings(dir);
+                return;
+            }
+            try
+            {
+                string settingsDir = Path.Combine(dir, "ClientSettings");
+                Directory.CreateDirectory(settingsDir);
+                var flags = new Dictionary<string, object>
+                {
+                    { "FIntTerrainArraySliceSize", "4" },
+                    { "DFIntDesiredStreamJobTimeMSPerThread", "12" },
+                    { "DFIntDesiredStreamJobTimeMSPerThread2", "12" },
+                    { "DFIntStreamingLodWorkMaxPercent", "50" },
+                    { "FFlagParallelTerrainBroadphase2", "True" },
+                    { "FFlagTerrainProcessTPAsync", "True" },
+                    { "FFlagUseHashMapForPendingTerrain", "True" },
+                };
+                File.WriteAllText(Path.Combine(settingsDir, "ClientAppSettings.json"), new JavaScriptSerializer().Serialize(flags));
+                Log.Write("Faster terrain loading: applied ClientAppSettings.json");
+            }
+            catch (Exception ex) { Log.Write("Couldn't write ClientAppSettings.json: " + ex.Message); }
         }
 
         // Older versions of Keystrap wrote flags here, and Roblox would keep reading them until the file is gone.
@@ -2328,30 +2383,7 @@ namespace Keystrap
 
             progress("Reading Roblox Studio package list…", 0.03);
             List<Package> packages = ParseManifest(await http.GetStringAsync(Cdn + v.Guid + "-rbxPkgManifest.txt"));
-            long total = Math.Max(1, packages.Sum(p => p.PackedSize));
-            long done = 0;
-
-            foreach (Package pkg in packages)
-            {
-                string target;
-                if (!PackageDirs.TryGetValue(pkg.Name, out target))
-                {
-                    if (pkg.Name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)) Log.Write("Skipping unknown package " + pkg.Name);
-                    done += pkg.PackedSize;
-                    continue;
-                }
-
-                string file = Path.Combine(Paths.Downloads, v.Guid + "-" + pkg.Name);
-                long start = done;
-                string label = "Downloading Roblox Studio (" + pkg.Name + ")…";
-                await DownloadVerifiedAsync(Cdn + v.Guid + "-" + pkg.Name, file, pkg,
-                    bytes => progress(label, 0.05 + 0.85 * (start + bytes) / total));
-
-                progress("Extracting " + pkg.Name + "…", 0.05 + 0.85 * (start + pkg.PackedSize) / total);
-                Extract(file, Path.Combine(dir, target));
-                File.Delete(file);
-                done += pkg.PackedSize;
-            }
+            await InstallPackagesAsync(dir, v.Guid, packages, "Downloading Roblox Studio", progress);
 
             File.WriteAllText(Path.Combine(dir, "AppSettings.xml"), AppSettingsXml);
             if (!File.Exists(Path.Combine(dir, StudioExe)))
@@ -4251,7 +4283,7 @@ namespace Keystrap
                 RobloxVersion version = await PickVersionAsync();
                 string dir = await Task.Run(() => Bootstrapper.InstallAsync(version, ReportProgress));
                 await ApplyCustomisationsAsync(dir, msg);
-                Bootstrapper.RemoveOldClientSettings(dir);
+                Bootstrapper.ApplyClientSettings(dir, Bool(msg, "fastTerrain"));
                 Bootstrapper.EnforceCleanEnvironment();
 
                 if (!Bool(msg, "multiInstance")) ReleaseRobloxSingleton();
