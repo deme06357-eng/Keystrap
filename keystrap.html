@@ -73,7 +73,9 @@ button { font: inherit; color: inherit; }
 ::-webkit-scrollbar-thumb { background: rgba(255,255,255,.12); border-radius: 10px; border: 3px solid transparent; background-clip: padding-box; }
 ::-webkit-scrollbar-thumb:hover { background-color: rgba(255,255,255,.24); }
 
-.ico { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+/* Nav icons are drawn at the Iconsax viewBox size so a 1.5 stroke stays a real 1.5px line. */
+.ico { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; shape-rendering: geometricPrecision; overflow: visible; }
+.nav-item > .ico { width: 24px; height: 24px; }
 
 /* ---------- window ---------- */
 .window {
@@ -92,25 +94,27 @@ button { font: inherit; color: inherit; }
 }
 .titlebar {
   display: flex; align-items: center; gap: 10px;
-  padding-left: 14px;
+  padding: 0 14px 0 10px;
   background: var(--nav);
   user-select: none;
 }
 .titlebar .name { font-size: 12px; color: var(--fg-2); }
-.titlebar .ver { font: 11px var(--f-mono); color: var(--fg-3); margin-right: 6px; }   /* sits just left of the window buttons */
+.titlebar .ver { font: 11px var(--f-mono); color: var(--fg-3); }
 .titlebar .spacer { flex: 1; }
-/* Caption buttons: rounded hover pills inset in the bar (like the rest of Keystrap's controls) rather than
-   full-height blocks, which looked heavy in the slim 32px bar. */
-.winctl { display: flex; align-items: center; gap: 2px; height: 100%; padding-right: 4px; }
+/* macOS traffic lights: red closes, yellow minimizes, green maximizes. */
+.winctl { display: flex; align-items: center; gap: 0; height: 100%; margin-right: 2px; }
 .winctl button {
-  width: 38px; height: 24px; border: 0; border-radius: 6px; background: transparent; color: var(--fg-2);
-  display: grid; place-items: center; cursor: default; transition: background .15s, color .15s;
+  width: 22px; height: 22px; padding: 0; border: 0; border-radius: 0; background: transparent;
+  display: grid; place-items: center; cursor: default;
 }
-.winctl button:hover { background: rgba(255,255,255,.08); color: var(--white); }
-.winctl button:active { background: rgba(255,255,255,.05); }
-.winctl button.close:hover { background: #c42b1c; color: #fff; }   /* Windows 11's close red, softer than Windows 10's */
-.winctl button.close:active { background: #a3261a; }
-.winctl svg { width: 10px; height: 10px; }
+.winctl button span {
+  width: 12px; height: 12px; border-radius: 50%;
+  box-shadow: inset 0 0 0 .5px rgba(0,0,0,.18);
+}
+.winctl button.close span { background: #ff5f57; }
+.winctl button.min span { background: #febc2e; }
+.winctl button.max span { background: #28c840; }
+.winctl button:active span { filter: brightness(.82); }
 
 .body { display: grid; grid-template-columns: 240px 1fr; min-height: 0; }
 
@@ -123,7 +127,7 @@ button { font: inherit; color: inherit; }
   min-height: 0;
 }
 .brand { display: flex; align-items: center; gap: 12px; padding: 0 8px 20px 10px; }
-.brand svg { width: 36px; height: 36px; flex: none; }
+.brand svg { width: 40px; height: 40px; flex: none; shape-rendering: geometricPrecision; }
 .brand .wm { font-family: var(--f-display); font-weight: 650; font-size: 19px; letter-spacing: -.01em; line-height: 1.1; }
 .brand .tag { font-size: 11px; color: var(--fg-3); margin-top: 2px; }
 
@@ -132,7 +136,7 @@ button { font: inherit; color: inherit; }
 .nav-item {
   position: relative;
   display: flex; align-items: center; gap: 12px;
-  width: 100%; padding: 9px 10px 9px 18px; border: 0; border-radius: var(--r-ctl);
+  width: 100%; padding: 8px 10px 8px 14px; border: 0; border-radius: var(--r-ctl);
   background: transparent; color: var(--fg-2); text-align: left; cursor: pointer;
   transition: background .12s ease, color .12s ease;
 }
@@ -752,15 +756,15 @@ html.native .window { opacity: 1; }
 
 <div class="window" role="application" aria-label="Keystrap">
   <div class="titlebar">
+    <div class="winctl" aria-hidden="true">
+      <button tabindex="-1" data-act="close" class="close"><span></span></button>
+      <button tabindex="-1" data-act="min" class="min"><span></span></button>
+      <button tabindex="-1" data-act="max" class="max"><span></span></button>
+    </div>
     <svg width="16" height="16" aria-hidden="true"><use href="#logo"/></svg>
     <span class="name">Keystrap</span>
     <span class="spacer"></span>
     <span class="ver" id="titleVer">v1</span>
-    <div class="winctl" aria-hidden="true">
-      <button tabindex="-1" data-act="min"><svg viewBox="0 0 10 10"><path d="M0 5h10" stroke="currentColor"/></svg></button>
-      <button tabindex="-1" data-act="max"><svg viewBox="0 0 10 10"><rect x=".5" y=".5" width="9" height="9" fill="none" stroke="currentColor"/></svg></button>
-      <button tabindex="-1" data-act="close" class="close"><svg viewBox="0 0 10 10"><path d="M0 0l10 10M10 0L0 10" stroke="currentColor"/></svg></button>
-    </div>
   </div>
 
   <div class="body">
